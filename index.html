@@ -1,0 +1,957 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>love_in_bloom.js</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      background: #050205;
+      color: #ffe8f0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      overscroll-behavior: none;
+    }
+
+    #webgl {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    .hud {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: max(16px, env(safe-area-inset-top, 16px)) 20px max(18px, env(safe-area-inset-bottom, 18px));
+    }
+
+    .top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+    }
+
+    .counters {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .counter-block {
+      display: flex;
+      flex-direction: column;
+      line-height: 1.15;
+    }
+
+    .counter-label {
+      font-size: 0.72rem;
+      letter-spacing: 0.08em;
+      color: rgba(255, 200, 220, 0.52);
+    }
+
+    .counter-value {
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+      font-weight: 700;
+      font-size: clamp(1.15rem, 3vw, 1.5rem);
+      color: #fff2f6;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .counter-total {
+      font-weight: 400;
+      font-size: 0.75rem;
+      color: rgba(255, 200, 220, 0.42);
+    }
+
+    .top-actions {
+      pointer-events: auto;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .btn {
+      min-height: 36px;
+      padding: 0 14px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 130, 170, 0.28);
+      background: rgba(18, 5, 12, 0.65);
+      color: #ffdbe7;
+      font-size: 0.78rem;
+      letter-spacing: 0.06em;
+      cursor: pointer;
+      backdrop-filter: blur(8px);
+      transition: background 0.2s, border-color 0.2s, transform 0.15s;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .btn:hover {
+      background: rgba(190, 30, 80, 0.35);
+      border-color: rgba(255, 165, 195, 0.65);
+    }
+
+    .btn:active {
+      transform: scale(0.95);
+    }
+
+    .btn.paused {
+      background: rgba(210, 40, 90, 0.45);
+      border-color: rgba(255, 165, 195, 0.8);
+      color: #fff;
+    }
+
+    .bottom-bar {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .caption {
+      font-family: "Georgia", "Times New Roman", serif;
+      font-style: italic;
+      text-align: center;
+      font-size: clamp(1.05rem, 2.8vw, 1.4rem);
+      line-height: 1.4;
+      color: rgba(255, 228, 238, 0.92);
+      text-shadow: 0 2px 18px rgba(255, 60, 120, 0.45);
+      opacity: 0;
+      transform: translateY(10px);
+      transition: opacity 1.1s ease, transform 1.1s ease;
+    }
+
+    .caption.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .caption span {
+      display: block;
+      color: rgba(255, 185, 210, 0.76);
+    }
+
+    .phases {
+      pointer-events: auto;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 6px 16px;
+      border-radius: 999px;
+      background: rgba(14, 4, 10, 0.68);
+      border: 1px solid rgba(255, 130, 170, 0.18);
+      backdrop-filter: blur(8px);
+    }
+
+    .phase-pill {
+      background: none;
+      border: none;
+      color: rgba(255, 195, 218, 0.42);
+      font-size: 0.76rem;
+      letter-spacing: 0.06em;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      padding: 6px 4px;
+      transition: color 0.25s;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    @media (max-width: 600px) {
+      .hud {
+        padding: max(12px, env(safe-area-inset-top, 12px)) 14px max(14px, env(safe-area-inset-bottom, 14px));
+      }
+      .phases {
+        gap: 10px;
+        padding: 4px 12px;
+      }
+      .caption {
+        font-size: 1.05rem;
+      }
+    }
+
+    .phase-pill .dot {
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: rgba(255, 130, 170, 0.35);
+      transition: background 0.25s, box-shadow 0.25s;
+    }
+
+    .phase-pill.active {
+      color: #ffe6ef;
+    }
+
+    .phase-pill.active .dot {
+      background: #ff4d82;
+      box-shadow: 0 0 8px #ff4d82;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="webgl"></canvas>
+
+  <div class="hud">
+    <div class="top-bar">
+      <div class="counters">
+        <div class="counter-block">
+          <span class="counter-label">phrases</span>
+          <div class="counter-value">
+            <span id="phraseCount">0</span>
+            <span class="counter-total">/ 1,500</span>
+          </div>
+        </div>
+        <div class="counter-block">
+          <span class="counter-label">languages</span>
+          <div class="counter-value">
+            <span>35</span>
+            <span class="counter-total">/ 35</span>
+          </div>
+        </div>
+      </div>
+      <div class="top-actions">
+        <button id="pauseBtn" class="btn" type="button">Pause</button>
+        <button id="resetCamBtn" class="btn" type="button" style="display:none">Auto Cam</button>
+        <button id="replayBtn" class="btn" type="button">Replay</button>
+      </div>
+    </div>
+
+    <div class="bottom-bar">
+      <div id="caption" class="caption">
+        In every language,
+        <span>it was always you.</span>
+      </div>
+      <nav class="phases" aria-label="Animation phases">
+        <button class="phase-pill active" data-phase="words" type="button"><span class="dot"></span>words</button>
+        <button class="phase-pill" data-phase="bud" type="button"><span class="dot"></span>bud</button>
+        <button class="phase-pill" data-phase="bloom" type="button"><span class="dot"></span>bloom</button>
+        <button class="phase-pill" data-phase="foryou" type="button"><span class="dot"></span>for you</button>
+      </nav>
+    </div>
+  </div>
+
+  <!-- Three.js r145 + Post-Processing + OrbitControls -->
+  <script src="https://cdn.jsdelivr.net/npm/three@0.145.0/build/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.145.0/examples/js/controls/OrbitControls.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.145.0/examples/js/postprocessing/EffectComposer.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.145.0/examples/js/postprocessing/RenderPass.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.145.0/examples/js/postprocessing/ShaderPass.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.145.0/examples/js/shaders/CopyShader.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.145.0/examples/js/shaders/LuminosityHighPassShader.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.145.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
+
+  <script>
+    (function () {
+      "use strict";
+
+      // 35 Languages saying "I love you, my love" (20 Indian + 15 Foreign)
+      const LANGUAGES = [
+        // 20 Indian languages
+        { lang: "Hindi", text: "मैं तुमसे प्यार करता हूँ, मेरे प्यार" },
+        { lang: "Bengali", text: "আমি তোমায় ভালোবাসি, আমার ভালোবাসা" },
+        { lang: "Marathi", text: "मी तुझ्यावर प्रेम करतो, माझ्या प्रिया" },
+        { lang: "Telugu", text: "నేను నిన్ను ప్రేమిస్తున్నాను, నా ప్రేమ" },
+        { lang: "Tamil", text: "நான் உன்னை காதலிக்கிறேன், என் அன்பே" },
+        { lang: "Gujarati", text: "હું તને પ્રેમ કરું છું, મારા પ્રેમ" },
+        { lang: "Kannada", text: "ನಾನು ನಿನ್ನನ್ನು ಪ್ರೀತಿಸುತ್ತೇನೆ, ನನ್ನ ಪ್ರೀತಿ" },
+        { lang: "Malayalam", text: "ഞാൻ നിന്നെ സ്നേഹിക്കുന്നു, എന്റെ പ്രണയമേ" },
+        { lang: "Odia", text: "ମୁଁ ତୁମକୁ ଭଲପାଏ, ମୋର ପ୍ରେମ" },
+        { lang: "Punjabi", text: "ਮੈਂ ਤੈਨੂੰ ਪਿਆਰ ਕਰਦਾ ਹਾਂ, ਮੇਰੇ ਪਿਆਰ" },
+        { lang: "Assamese", text: "মই তোমাক ভাল পাওঁ, মোৰ মৰম" },
+        { lang: "Urdu", text: "میں تم سے پیار کرتا ہوں، میری محبت" },
+        { lang: "Sanskrit", text: "अहं त्वां स्निह्यामि, मम प्रिय" },
+        { lang: "Konkani", text: "हांव तुजेर मोग करतां, म्हज्या मोगा" },
+        { lang: "Maithili", text: "हम अहाँ सँ प्रेम करै छी, हमर प्रिया" },
+        { lang: "Nepali", text: "म तिमीलाई माया गर्छु, मेरो माया" },
+        { lang: "Bhojpuri", text: "हमरा तोहरा से प्यार बा, हमार प्यार" },
+        { lang: "Kashmiri", text: "بہ چھس ژے پیار کران، میٲنؠ محبت" },
+        { lang: "Sindhi", text: "مان توهان سان پيار ڪريان ٿو، منهنجا پيار" },
+        { lang: "Manipuri", text: "ঐ নঙবু নুংশি, ঐগী নুংশিবী" },
+        // 15 Foreign languages
+        { lang: "English", text: "I love you, my love" },
+        { lang: "Spanish", text: "Te amo, mi amor" },
+        { lang: "French", text: "Je t'aime, mon amour" },
+        { lang: "Italian", text: "Ti amo, amore mio" },
+        { lang: "German", text: "Ich liebe dich, meine Liebe" },
+        { lang: "Portuguese", text: "Eu te amo, meu amor" },
+        { lang: "Japanese", text: "愛してる、私の愛" },
+        { lang: "Korean", text: "사랑해, 내 사랑" },
+        { lang: "Chinese", text: "我爱你，我的爱" },
+        { lang: "Arabic", text: "أحبك يا حبي" },
+        { lang: "Russian", text: "Я тебя люблю, моя любовь" },
+        { lang: "Turkish", text: "Seni seviyorum, aşkım" },
+        { lang: "Greek", text: "Σ' αγαπώ, αγάπη μου" },
+        { lang: "Dutch", text: "Ik hou van jou, mijn liefste" },
+        { lang: "Swedish", text: "Jag älskar dig, min älskling" }
+      ];
+
+      const TOTAL_PHRASES = 1500;
+
+      // DOM refs
+      const canvas = document.getElementById("webgl");
+      const phraseCountEl = document.getElementById("phraseCount");
+      const captionEl = document.getElementById("caption");
+      const pauseBtn = document.getElementById("pauseBtn");
+      const resetCamBtn = document.getElementById("resetCamBtn");
+      const replayBtn = document.getElementById("replayBtn");
+      const phasePills = Array.from(document.querySelectorAll(".phase-pill"));
+
+      // Math helpers (defined before getPortraitDistScale)
+      const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+      const lerp = (a, b, t) => a + (b - a) * t;
+      const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3);
+      const easeInOutCubic = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+
+      const isMobile = window.innerWidth < 768 || "ontouchstart" in window;
+      function getPortraitDistScale() {
+        const aspect = window.innerWidth / Math.max(1, window.innerHeight);
+        return aspect < 1 ? clamp(0.88 / aspect, 1.0, 1.72) : 1.0;
+      }
+      let distScale = getPortraitDistScale();
+
+      // Scene, Camera, Renderer
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x050205);
+      scene.fog = new THREE.FogExp2(0x050205, 0.018);
+
+      // Soft studio + rim lighting for 3D depth between petal folds
+      scene.add(new THREE.AmbientLight(0xffb8d0, 0.35));
+      const keyLight = new THREE.PointLight(0xffd6e7, 1.05, 30);
+      keyLight.position.set(4, 8, 8);
+      scene.add(keyLight);
+
+      const rimLight = new THREE.PointLight(0xff2e74, 0.75, 25);
+      rimLight.position.set(-5, 3, -6);
+      scene.add(rimLight);
+
+      const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 200);
+      camera.position.set(0, 1.4, 12.8 * distScale);
+
+      const renderer = new THREE.WebGLRenderer({ canvas, antialias: !isMobile, powerPreference: "high-performance" });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, isMobile ? 1.5 : 2));
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 0.92;
+
+      // Post-processing UnrealBloomPass (soft, gentle glow)
+      const composer = new THREE.EffectComposer(renderer);
+      const renderPass = new THREE.RenderPass(scene, camera);
+      composer.addPass(renderPass);
+
+      const bloomPass = new THREE.UnrealBloomPass(
+        new THREE.Vector2(window.innerWidth, window.innerHeight),
+        0.28, // strength
+        0.35, // radius
+        0.52  // threshold
+      );
+      composer.addPass(bloomPass);
+
+      // OrbitControls for interactive rotation & mobile pinch-zoom
+      const controls = new THREE.OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.06;
+      controls.enablePan = false;
+      controls.rotateSpeed = isMobile ? 0.75 : 1.0;
+      controls.zoomSpeed = isMobile ? 0.9 : 1.0;
+      controls.minDistance = 2.4;
+      controls.maxDistance = 28;
+      controls.target.set(0, 0.6, 0);
+
+      let userInteracting = false;
+      controls.addEventListener("start", () => {
+        userInteracting = true;
+        resetCamBtn.style.display = "inline-block";
+      });
+
+      // ------------------------------------------------------------
+      // Procedural Multilingual Textures (Petals + Stem/Leaves)
+      // ------------------------------------------------------------
+      function createPetalTexture() {
+        const size = 2048;
+        const c = document.createElement("canvas");
+        c.width = size;
+        c.height = size;
+        const ctx = c.getContext("2d");
+
+        // Deep crimson-to-magenta gradient (v=0 base at bottom -> v=1 rim at top)
+        const grad = ctx.createLinearGradient(0, size, 0, 0);
+        grad.addColorStop(0.0, "#1c020a");
+        grad.addColorStop(0.35, "#590620");
+        grad.addColorStop(0.75, "#a81444");
+        grad.addColorStop(0.94, "#e03167");
+        grad.addColorStop(1.0, "#ff99bc");
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, size, size);
+
+        // Larger, ultra-crisp rows of "I love you" so zoomed-in words are clear
+        const lineH = 54;
+        ctx.font = '600 42px Georgia, "Nirmala UI", system-ui, serif';
+        ctx.textBaseline = "middle";
+
+        let idx = 0;
+        for (let y = 28; y < size; y += lineH) {
+          const isRim = y < 170;
+          let x = -((idx % 3) * 90);
+          while (x < size + 80) {
+            const phrase = LANGUAGES[idx % LANGUAGES.length].text;
+            idx++;
+            const alpha = isRim ? 0.9 : 0.66 + ((idx * 19) % 10) * 0.026;
+            ctx.fillStyle = isRim
+              ? `rgba(255, 232, 240, ${alpha})`
+              : `rgba(255, 202, 222, ${alpha})`;
+            ctx.fillText(phrase, x, y);
+            x += ctx.measureText(phrase).width + 28;
+          }
+        }
+
+        // Subtle glowing top rim line
+        const rimGrad = ctx.createLinearGradient(0, 0, 0, 48);
+        rimGrad.addColorStop(0, "rgba(255, 215, 230, 0.42)");
+        rimGrad.addColorStop(1, "rgba(255, 120, 165, 0)");
+        ctx.fillStyle = rimGrad;
+        ctx.fillRect(0, 0, size, 48);
+
+        const tex = new THREE.CanvasTexture(c);
+        tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+        tex.needsUpdate = true;
+        return tex;
+      }
+
+      function createGreenTextTexture() {
+        const size = 1024;
+        const c = document.createElement("canvas");
+        c.width = size;
+        c.height = size;
+        const ctx = c.getContext("2d");
+
+        const grad = ctx.createLinearGradient(0, size, 0, 0);
+        grad.addColorStop(0, "#072613");
+        grad.addColorStop(0.6, "#145c32");
+        grad.addColorStop(1, "#2cb368");
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, size, size);
+
+        ctx.font = '600 32px Georgia, "Nirmala UI", system-ui, serif';
+        ctx.textBaseline = "middle";
+        let idx = 0;
+        for (let y = 20; y < size; y += 40) {
+          let x = -((idx % 3) * 60);
+          while (x < size + 60) {
+            const phrase = LANGUAGES[idx % LANGUAGES.length].text;
+            idx++;
+            ctx.fillStyle = `rgba(155, 255, 195, ${0.58 + ((idx * 13) % 10) * 0.036})`;
+            ctx.fillText(phrase, x, y);
+            x += ctx.measureText(phrase).width + 20;
+          }
+        }
+
+        const tex = new THREE.CanvasTexture(c);
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+        return tex;
+      }
+
+      function createPhraseTexture(text, color) {
+        const c = document.createElement("canvas");
+        const ctx = c.getContext("2d");
+        const fontSize = 34;
+        ctx.font = `600 ${fontSize}px Georgia, "Nirmala UI", system-ui, serif`;
+        const w = Math.max(64, Math.ceil(ctx.measureText(text).width + 20));
+        const h = 54;
+        c.width = w;
+        c.height = h;
+        ctx.font = `600 ${fontSize}px Georgia, "Nirmala UI", system-ui, serif`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.shadowColor = "rgba(255, 90, 145, 0.85)";
+        ctx.shadowBlur = 8;
+        ctx.fillStyle = color;
+        ctx.fillText(text, w / 2, h / 2);
+
+        const tex = new THREE.CanvasTexture(c);
+        return { tex, aspect: w / h };
+      }
+
+      // ------------------------------------------------------------
+      // Rose Group (Petals + Stem + 2 Leaves)
+      // ------------------------------------------------------------
+      const roseGroup = new THREE.Group();
+      scene.add(roseGroup);
+
+      const petalTexture = createPetalTexture();
+      const greenTexture = createGreenTextTexture();
+
+      // Build 3D petal surface point (bud vs bloom)
+      function evalPetalPoint(ringRatio, azimuth, halfAng, u, v, isBloom) {
+        // v: 0 (base) -> 1 (top rim), u: -1 (left) -> +1 (right)
+        const widthEnv = Math.sin(Math.PI * Math.pow(v, 0.52));
+        const ang = azimuth + u * halfAng * lerp(0.78, 1.08, isBloom) * (0.2 + 0.8 * widthEnv);
+
+        if (!isBloom) {
+          // Closed plump rosebud
+          const rBase = lerp(0.12, 0.45, ringRatio);
+          const rMax = lerp(0.55, 1.85, Math.pow(ringRatio, 0.85));
+          const r = lerp(rBase, rMax, Math.sin(v * Math.PI * 0.82)) + (1 - u * u) * 0.16 * Math.sin(v * Math.PI);
+          const y = -0.3 + v * lerp(2.2, 2.95, ringRatio) - u * u * 0.12 * v;
+          return new THREE.Vector3(r * Math.cos(ang), y, r * Math.sin(ang));
+        }
+
+        // Open lush rose bloom
+        const rBase = lerp(0.12, 0.85, ringRatio);
+        const rTip = lerp(0.65, 4.15, Math.pow(ringRatio, 0.92));
+        const curl = Math.pow(Math.max(0, v - 0.72) / 0.28, 2) * 0.48 * ringRatio;
+        const cup = (1 - u * u) * lerp(0.12, 0.36, ringRatio) * Math.sin(v * Math.PI);
+        const r = lerp(rBase, rTip, Math.pow(v, 0.84)) + curl + cup;
+
+        const h = lerp(2.15, 2.55, Math.sin(ringRatio * Math.PI * 0.65));
+        const drop = Math.pow(v, 1.7) * lerp(0.05, 1.75, Math.pow(ringRatio, 1.28));
+        const arch = 1 - u * u * 0.22;
+        const ruffle = Math.sin(u * Math.PI * 2.2 + ringRatio * 5) * 0.08 * v * v * ringRatio;
+        const y = -0.3 + v * h * arch - drop + ruffle;
+
+        return new THREE.Vector3(r * Math.cos(ang), y, r * Math.sin(ang));
+      }
+
+      // Shared lit + emissive material for all 45 petals (prevents per-origin transparency sorting glitches)
+      const petalMat = new THREE.MeshStandardMaterial({
+        map: petalTexture,
+        emissiveMap: petalTexture,
+        emissive: new THREE.Color(0xff4d88),
+        emissiveIntensity: 0.16,
+        roughness: 0.68,
+        metalness: 0.05,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0
+      });
+
+      function createPetalMesh(ringRatio, azimuth, halfAng) {
+        const uSegs = 14;
+        const vSegs = 16;
+        const budPos = [];
+        const bloomPos = [];
+        const uvs = [];
+        const indices = [];
+
+        for (let iv = 0; iv <= vSegs; iv++) {
+          const v = iv / vSegs;
+          for (let iu = 0; iu <= uSegs; iu++) {
+            const u = -1 + (2 * iu) / uSegs;
+            const pBud = evalPetalPoint(ringRatio, azimuth, halfAng, u, v, 0);
+            const pBloom = evalPetalPoint(ringRatio, azimuth, halfAng, u, v, 1);
+
+            budPos.push(pBud.x, pBud.y, pBud.z);
+            bloomPos.push(pBloom.x, pBloom.y, pBloom.z);
+            uvs.push(iu / uSegs, v);
+          }
+        }
+
+        for (let iv = 0; iv < vSegs; iv++) {
+          for (let iu = 0; iu < uSegs; iu++) {
+            const a = iv * (uSegs + 1) + iu;
+            const b = a + 1;
+            const c = a + (uSegs + 1);
+            const d = c + 1;
+            indices.push(a, b, d, a, d, c);
+          }
+        }
+
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute("position", new THREE.Float32BufferAttribute(budPos, 3));
+        geo.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+        geo.setIndex(indices);
+        geo.computeVertexNormals();
+
+        const bloomGeo = new THREE.BufferGeometry();
+        bloomGeo.setAttribute("position", new THREE.Float32BufferAttribute(bloomPos, 3));
+        bloomGeo.setIndex(indices);
+        bloomGeo.computeVertexNormals();
+
+        geo.morphAttributes.position = [new THREE.Float32BufferAttribute(bloomPos, 3)];
+        geo.morphAttributes.normal = [bloomGeo.attributes.normal];
+
+        const mesh = new THREE.Mesh(geo, petalMat);
+        mesh.morphTargetInfluences[0] = 0;
+        return mesh;
+      }
+
+      const petalMeshes = [];
+      const rings = [
+        { count: 5, ratio: 0.06, width: 0.88, offset: 0.0 },
+        { count: 7, ratio: 0.26, width: 0.78, offset: 0.45 },
+        { count: 9, ratio: 0.48, width: 0.68, offset: 0.18 },
+        { count: 11, ratio: 0.73, width: 0.58, offset: 0.52 },
+        { count: 13, ratio: 0.98, width: 0.52, offset: 0.24 }
+      ];
+
+      rings.forEach((ring) => {
+        for (let i = 0; i < ring.count; i++) {
+          const az = (i / ring.count) * Math.PI * 2 + ring.offset;
+          const mesh = createPetalMesh(ring.ratio, az, ring.width);
+          petalMeshes.push(mesh);
+          roseGroup.add(mesh);
+        }
+      });
+
+      // Stem + Sepals + 2 Leaves (all textured with emerald-green "I love you" text)
+      const stemGroup = new THREE.Group();
+      roseGroup.add(stemGroup);
+
+      const stemCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0, -0.25, 0),
+        new THREE.Vector3(0.14, -1.8, 0.08),
+        new THREE.Vector3(-0.12, -3.5, -0.06),
+        new THREE.Vector3(0.06, -5.2, 0.04)
+      ]);
+      const stemTex = greenTexture.clone();
+      stemTex.repeat.set(2, 6);
+      stemTex.needsUpdate = true;
+
+      const stemGeo = new THREE.TubeGeometry(stemCurve, 28, 0.13, 12, false);
+      const stemMat = new THREE.MeshStandardMaterial({
+        map: stemTex,
+        emissiveMap: stemTex,
+        emissive: new THREE.Color(0x2cb368),
+        emissiveIntensity: 0.15,
+        roughness: 0.7,
+        transparent: true,
+        opacity: 0
+      });
+      const stemMesh = new THREE.Mesh(stemGeo, stemMat);
+      stemGroup.add(stemMesh);
+
+      const leafMat = new THREE.MeshStandardMaterial({
+        map: greenTexture,
+        emissiveMap: greenTexture,
+        emissive: new THREE.Color(0x2cb368),
+        emissiveIntensity: 0.15,
+        roughness: 0.7,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0
+      });
+
+      function createLeafMesh(length, width) {
+        const uSegs = 8;
+        const vSegs = 12;
+        const pos = [];
+        const uvs = [];
+        const idx = [];
+
+        for (let iv = 0; iv <= vSegs; iv++) {
+          const v = iv / vSegs;
+          const wEnv = Math.sin(Math.PI * Math.pow(v, 0.68));
+          for (let iu = 0; iu <= uSegs; iu++) {
+            const u = -1 + (2 * iu) / uSegs;
+            const x = v * length;
+            const z = u * width * wEnv * (1 + 0.08 * Math.sin(v * Math.PI * 12));
+            const y = Math.sin(v * Math.PI) * 0.18 - Math.pow(v, 1.8) * 0.35 + (1 - u * u) * 0.06;
+            pos.push(x, y, z);
+            uvs.push(iu / uSegs, v);
+          }
+        }
+        for (let iv = 0; iv < vSegs; iv++) {
+          for (let iu = 0; iu < uSegs; iu++) {
+            const a = iv * (uSegs + 1) + iu;
+            const b = a + 1;
+            const c = a + (uSegs + 1);
+            const d = c + 1;
+            idx.push(a, b, d, a, d, c);
+          }
+        }
+
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+        geo.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+        geo.setIndex(idx);
+        geo.computeVertexNormals();
+        return new THREE.Mesh(geo, leafMat);
+      }
+
+      const leaf1 = createLeafMesh(2.2, 0.72);
+      leaf1.position.set(0.08, -2.05, 0.05);
+      leaf1.rotation.set(0.25, 0.35, -0.22);
+      stemGroup.add(leaf1);
+
+      const leaf2 = createLeafMesh(1.95, 0.64);
+      leaf2.position.set(-0.08, -3.15, -0.05);
+      leaf2.rotation.set(-0.2, Math.PI - 0.4, -0.26);
+      stemGroup.add(leaf2);
+
+      // 5 small sepals under the rose head
+      const sepalMeshes = [];
+      for (let s = 0; s < 5; s++) {
+        const sep = createLeafMesh(1.05, 0.28);
+        const ang = (s / 5) * Math.PI * 2 + 0.3;
+        sep.position.set(0, -0.32, 0);
+        sep.rotation.set(0, ang, -0.45);
+        stemGroup.add(sep);
+        sepalMeshes.push(sep);
+      }
+
+      // ------------------------------------------------------------
+      // Swirling Multilingual Text Particle Cloud (Words -> Bud)
+      // ------------------------------------------------------------
+      const cloudGroup = new THREE.Group();
+      scene.add(cloudGroup);
+
+      const INSTANCES_PER_LANG = isMobile ? 32 : 43; // ~1,500 instanced 3D text phrases
+      const dummy = new THREE.Object3D();
+      const cloudBatches = [];
+
+      LANGUAGES.forEach((item, langIdx) => {
+        const color = langIdx % 3 === 0 ? "#ffd1e0" : langIdx % 3 === 1 ? "#ff7aa6" : "#ffffff";
+        const { tex, aspect } = createPhraseTexture(item.text, color);
+        const planeGeo = new THREE.PlaneGeometry(0.45 * aspect, 0.45);
+        const mat = new THREE.MeshBasicMaterial({
+          map: tex,
+          transparent: true,
+          opacity: 0.9,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+          side: THREE.DoubleSide
+        });
+
+        const mesh = new THREE.InstancedMesh(planeGeo, mat, INSTANCES_PER_LANG);
+        const data = [];
+
+        for (let i = 0; i < INSTANCES_PER_LANG; i++) {
+          const ang = Math.random() * Math.PI * 2;
+          const rad = 2.8 + Math.random() * 8.5;
+          const startPos = new THREE.Vector3(
+            Math.cos(ang) * rad,
+            (Math.random() - 0.5) * 8.5,
+            Math.sin(ang) * rad
+          );
+
+          // Converge onto a spherical/teardrop rosebud shell or stem
+          const isStem = i < 8;
+          const theta = Math.random() * Math.PI * 2;
+          const phi = Math.acos(2 * Math.random() - 1);
+          const budR = 0.6 + Math.random() * 1.1;
+          const targetPos = isStem
+            ? new THREE.Vector3((Math.random() - 0.5) * 0.25, -0.4 - Math.random() * 4.5, (Math.random() - 0.5) * 0.25)
+            : new THREE.Vector3(
+                budR * Math.sin(phi) * Math.cos(theta),
+                1.1 + budR * Math.cos(phi) * 1.15,
+                budR * Math.sin(phi) * Math.sin(theta)
+              );
+
+          data.push({
+            startPos,
+            targetPos,
+            speed: 0.3 + Math.random() * 0.5,
+            scale: 0.55 + Math.random() * 0.85,
+            delay: Math.random() * 0.5
+          });
+        }
+
+        cloudGroup.add(mesh);
+        cloudBatches.push({ mesh, mat, data });
+      });
+
+      // Subtle background starfield
+      const starGeo = new THREE.BufferGeometry();
+      const starPos = [];
+      for (let i = 0; i < 450; i++) {
+        starPos.push((Math.random() - 0.5) * 45, (Math.random() - 0.5) * 45, (Math.random() - 0.5) * 45);
+      }
+      starGeo.setAttribute("position", new THREE.Float32BufferAttribute(starPos, 3));
+      const starMat = new THREE.PointsMaterial({ color: 0xffb3cc, size: 0.06, transparent: true, opacity: 0.45 });
+      scene.add(new THREE.Points(starGeo, starMat));
+
+      // ------------------------------------------------------------
+      // Animation Loop & 4-Phase Timeline
+      // ------------------------------------------------------------
+      let startTime = performance.now();
+      let isPaused = false;
+      let pausedElapsed = 0;
+      const desiredCamPos = new THREE.Vector3(0, 1.4, 12.8);
+      const desiredTarget = new THREE.Vector3(0, 0.2, 0);
+
+      function updateTimeline(elapsed) {
+        // Phase boundaries (seconds):
+        // 0.0 - 3.6 : words
+        // 3.6 - 7.0 : bud
+        // 7.0 - 12.2: bloom
+        // 12.2+     : foryou
+        let phase = "words";
+        if (elapsed >= 12.2) phase = "foryou";
+        else if (elapsed >= 7.0) phase = "bloom";
+        else if (elapsed >= 3.6) phase = "bud";
+
+        phasePills.forEach((p) => p.classList.toggle("active", p.dataset.phase === phase));
+
+        // Phrase counter (0 -> 22,000)
+        const countT = easeOutCubic(clamp(elapsed / 4.2, 0, 1));
+        phraseCountEl.textContent = Math.round(TOTAL_PHRASES * countT).toLocaleString();
+
+        // Convergence (words -> bud)
+        const convergeT = easeInOutCubic(clamp((elapsed - 3.6) / 3.0, 0, 1));
+        const bloomT = easeInOutCubic(clamp((elapsed - 7.0) / 4.2, 0, 1));
+
+        // Update swirling word cloud instances
+        const cloudOpacity = 1 - easeInOutCubic(clamp((convergeT - 0.65) / 0.35, 0, 1));
+        cloudGroup.visible = cloudOpacity > 0.01;
+        if (cloudGroup.visible) {
+          const swirl = (1 - convergeT) * elapsed * 0.35;
+          cloudBatches.forEach(({ mesh, mat, data }) => {
+            mat.opacity = 0.9 * cloudOpacity;
+            for (let i = 0; i < data.length; i++) {
+              const d = data[i];
+              const localConv = easeInOutCubic(clamp(convergeT * 1.3 - d.delay * 0.3, 0, 1));
+              const sx = d.startPos.x * Math.cos(swirl) - d.startPos.z * Math.sin(swirl);
+              const sz = d.startPos.x * Math.sin(swirl) + d.startPos.z * Math.cos(swirl);
+
+              dummy.position.set(
+                lerp(sx, d.targetPos.x, localConv),
+                lerp(d.startPos.y, d.targetPos.y, localConv),
+                lerp(sz, d.targetPos.z, localConv)
+              );
+              dummy.quaternion.copy(camera.quaternion);
+              dummy.scale.setScalar(d.scale * (1 - localConv * 0.45));
+              dummy.updateMatrix();
+              mesh.setMatrixAt(i, dummy.matrix);
+            }
+            mesh.instanceMatrix.needsUpdate = true;
+          });
+        }
+
+        // Fade in 3D rose petals & stem during bud phase, unfold during bloom phase
+        const roseFade = easeInOutCubic(clamp((convergeT - 0.4) / 0.6, 0, 1));
+        const isOpaque = roseFade >= 0.99;
+        petalMat.opacity = roseFade;
+        if (petalMat.transparent === isOpaque) {
+          petalMat.transparent = !isOpaque;
+          petalMat.needsUpdate = true;
+        }
+        petalMeshes.forEach((m) => {
+          m.visible = roseFade > 0.005;
+          m.morphTargetInfluences[0] = bloomT;
+        });
+        
+
+        const stemFade = easeOutCubic(clamp((elapsed - 3.8) / 2.2, 0, 1));
+        stemGroup.visible = stemFade > 0.005;
+        const stemOpaque = stemFade >= 0.99;
+        stemMat.opacity = stemFade;
+        leafMat.opacity = stemFade;
+        if (stemMat.transparent === stemOpaque) {
+          stemMat.transparent = !stemOpaque;
+          stemMat.needsUpdate = true;
+          leafMat.transparent = !stemOpaque;
+          leafMat.needsUpdate = true;
+        }
+
+        // Slow rose rotation
+        roseGroup.rotation.y = elapsed * 0.18;
+
+        // Automated cinematic camera choreography (scales cleanly for mobile portrait screens)
+        if (!userInteracting) {
+          if (elapsed < 7.0) {
+            desiredCamPos.set(0, 1.4, 12.8 * distScale);
+            desiredTarget.set(0, 0.2, 0);
+          } else if (elapsed < 12.2) {
+            const p = (elapsed - 7.0) / 5.2;
+            const zoomAmt = Math.sin(Math.PI * p);
+            desiredCamPos.set(
+              Math.sin(p * 1.4) * 1.8,
+              lerp(2.2, 5.4, zoomAmt),
+              lerp(12.2 * distScale, 5.0 * Math.min(distScale, 1.25), zoomAmt)
+            );
+            desiredTarget.set(0, lerp(0.4, 1.1, zoomAmt), 0);
+          } else {
+            const p = easeOutCubic(clamp((elapsed - 12.2) / 2.5, 0, 1));
+            desiredCamPos.set(0, lerp(2.4, 3.2, p), lerp(11.8, 12.8, p) * distScale);
+            desiredTarget.set(0, -0.35, 0);
+          }
+          camera.position.lerp(desiredCamPos, 0.06);
+          controls.target.lerp(desiredTarget, 0.06);
+        }
+
+        // Show poetic caption in "for you" phase
+        captionEl.classList.toggle("visible", elapsed >= 12.8);
+      }
+
+      function animate() {
+        requestAnimationFrame(animate);
+        const elapsed = isPaused ? pausedElapsed : (performance.now() - startTime) / 1000;
+        if (!isPaused) {
+          updateTimeline(elapsed);
+        }
+        controls.update();
+        composer.render();
+      }
+
+      function setPaused(paused) {
+        if (paused === isPaused) return;
+        isPaused = paused;
+        if (isPaused) {
+          pausedElapsed = (performance.now() - startTime) / 1000;
+          pauseBtn.textContent = "Resume";
+          pauseBtn.classList.add("paused");
+        } else {
+          startTime = performance.now() - pausedElapsed * 1000;
+          pauseBtn.textContent = "Pause";
+          pauseBtn.classList.remove("paused");
+        }
+      }
+
+      pauseBtn.addEventListener("click", () => setPaused(!isPaused));
+
+      // Phase jump pills & Replay
+      const PHASE_TIMES = { words: 0.4, bud: 5.5, bloom: 9.2, foryou: 13.0 };
+      phasePills.forEach((pill) => {
+        pill.addEventListener("click", () => {
+          userInteracting = false;
+          resetCamBtn.style.display = "none";
+          setPaused(false);
+          startTime = performance.now() - (PHASE_TIMES[pill.dataset.phase] || 0) * 1000;
+        });
+      });
+
+      resetCamBtn.addEventListener("click", () => {
+        userInteracting = false;
+        resetCamBtn.style.display = "none";
+      });
+
+      replayBtn.addEventListener("click", () => {
+        userInteracting = false;
+        resetCamBtn.style.display = "none";
+        setPaused(false);
+        startTime = performance.now();
+      });
+
+      window.addEventListener("resize", () => {
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        distScale = getPortraitDistScale();
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+        renderer.setSize(w, h);
+        composer.setSize(w, h);
+        bloomPass.setSize(w, h);
+      });
+
+      animate();
+    })();
+  </script>
+</body>
+</html>
